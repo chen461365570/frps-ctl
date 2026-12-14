@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 unset FRPS_PWD FRPS_USER FRPS_TOKEN FRPS_VERSION FRPS_OPEN_FIREWALL FRPS_DIR
 unset FRPS_BIND_PORT FRPS_DASHBOARD_ADDR FRPS_DASHBOARD_PORT FRPS_HTTP_PORT FRPS_HTTPS_PORT FRPS_ALLOW_PORTS
-source ./frps-docker.sh
+source ./frps-ctl.sh
 
 sandbox=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf -- "$sandbox"' EXIT
@@ -103,8 +103,9 @@ EOF
     fi
 }
 
-bash ./frps-docker.sh --help > /dev/null
-expect_failure bash ./frps-docker.sh update --invalid
+bash ./frps-ctl.sh --help > "$sandbox/help"
+grep -Fq 'sudo bash ./frps-ctl.sh' "$sandbox/help"
+expect_failure bash ./frps-ctl.sh update --invalid
 for p in 0 70000 08 08080 18446744073709551617 '1+2'; do
     if is_valid_port "$p"; then fail "接受了无效端口 $p"; fi
 done
@@ -147,6 +148,15 @@ for file in "$ENV_FILE" "$CONF_FILE" "$CRED_FILE"; do [[ "$(stat -c %a "$file")"
 check_installation >>"$sandbox/out"
 if grep -Fq 'literal' "$sandbox/out" || grep -Fq 'sample' "$sandbox/out"; then fail "安装或检查时输出凭证"; fi
 pass "安装、凭证转义、600 权限、默认面板和只读检查"
+
+grep -Fxq '# FRPS 服务端配置（由 frps-ctl 生成）' "$CONF_FILE"
+sed '2c\
+# FRPS 服务端配置文件 (仿宝塔固定端口与凭证)
+' "$CONF_FILE" > "$sandbox/legacy.toml"
+CONF_FILE="$sandbox/legacy.toml" matches_template
+echo '# 保留我的注释' >> "$sandbox/legacy.toml"
+CONF_FILE="$sandbox/legacy.toml" expect_failure matches_template
+pass "识别旧版配置标题，保留用户自定义注释"
 
 OPEN_FIREWALL=1 FAIL_RULE=7000/tcp open_firewall >"$sandbox/fw-out" 2>"$sandbox/fw-err"
 grep -q '部分规则失败' "$sandbox/fw-err"

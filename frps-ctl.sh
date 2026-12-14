@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# FRPS 原生服务安装与管理。保留原脚本文件名以兼容现有下载地址。
+# frps-ctl 在 Linux 上安装并通过 systemd 管理 FRP 服务端。
 set -euo pipefail
 umask 077
 
@@ -210,7 +210,7 @@ render_toml() {
 
     {
         echo "# =========================================="
-        echo "# FRPS 服务端配置文件 (仿宝塔固定端口与凭证)"
+        echo "# FRPS 服务端配置（由 frps-ctl 生成）"
         echo "# 生成时间: $(date '+%Y-%m-%d %H:%M:%S')"
         echo "# =========================================="
         echo ""
@@ -456,10 +456,14 @@ require_installed() {
     [[ -f "$UNIT_FILE" ]] || { error "尚未安装，请先运行安装脚本"; return 1; }
 }
 
-# 旧容器版只有日志注释不同。保留用户手动增加的设置和注释。
+# 只兼容旧版固定标题和日志注释，保留用户手动增加的设置和注释。
 matches_template() {
     local expected actual
-    local normalize='/^# 生成时间: /d; /^# 日志输出到控制台，由 Docker 统一轮转管理$/d; /^# 日志输出到控制台，由 journald 管理$/d'
+    local normalize='
+        2s/^# FRPS 服务端配置文件 (仿宝塔固定端口与凭证)$/# FRPS 服务端配置（由 frps-ctl 生成）/
+        /^# 生成时间: /d
+        /^# 日志输出到控制台，由 Docker 统一轮转管理$/d
+        /^# 日志输出到控制台，由 journald 管理$/d'
     expected=$(render_toml | sed "$normalize") || return 1
     actual=$(sed "$normalize" "$CONF_FILE") || return 1
     [[ "$expected" == "$actual" ]]
@@ -724,7 +728,7 @@ show_menu() {
     local choice rc
     while true; do
         echo ""
-        printf '%b  %s\n' "${BOLD}FRPS  /  systemd${NC}" "$(get_status_badge)"
+        printf '%b  %s\n' "${BOLD}frps-ctl  /  systemd${NC}" "$(get_status_badge)"
         printf '目录  %s\n\n' "$INSTALL_DIR"
         printf '%b\n' "${CYAN}安装与配置${NC}"
         echo "  1  安装或重新部署       2  查看凭证和客户端示例"
@@ -750,7 +754,7 @@ show_menu() {
 # ========================== 入口 ==========================
 usage() {
     cat <<'EOF'
-用法  sudo frps-ctl [命令]  或  sudo bash ./frps-docker.sh [命令]
+用法  sudo frps-ctl [命令]  或  sudo bash ./frps-ctl.sh [命令]
 
   无参数         打开交互菜单，修改设置、重置凭证或卸载
   install, -y    免交互安装或重新部署，保留已有配置，启动并启用服务
